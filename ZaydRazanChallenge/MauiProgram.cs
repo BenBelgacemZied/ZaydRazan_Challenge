@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using ZRLingoTrip.Application;
+using ZRLingoTrip.Infrastructure.Maui;
 
 namespace ZaydRazanChallenge;
 
