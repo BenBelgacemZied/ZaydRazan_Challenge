@@ -11,7 +11,7 @@ public sealed class SplashPage : ContentPage
     private readonly ISplashImageProvider _splashImageProvider;
     private readonly ProgressBar _progress;
     private bool _languageChosen;
-    private bool _welcomeStarted;
+    private bool _startupSequenceStarted;
     private bool _navigationStarted;
 
     public SplashPage(IGamePageFactory pages, ILearningLanguageSettings languageSettings, ISplashImageProvider splashImageProvider)
@@ -105,7 +105,6 @@ public sealed class SplashPage : ContentPage
 
         var languageScreen = new Grid
         {
-            IsVisible = !_languageChosen,
             Children =
             {
                 new BoxView
@@ -138,9 +137,7 @@ public sealed class SplashPage : ContentPage
 
         _characters = new Image
         {
-            Source = _languageChosen
-                ? _splashImageProvider.GetSplashImageAsset(_languageSettings.SourceLanguageCode)
-                : "splash.jpg",
+            Source = "splash.jpg",
             Aspect = Aspect.AspectFill,
             HorizontalOptions = LayoutOptions.Fill,
             VerticalOptions = LayoutOptions.Fill
@@ -157,8 +154,8 @@ public sealed class SplashPage : ContentPage
 
         _welcomePanel = new Grid
         {
-            IsVisible = _languageChosen,
-            Opacity = _languageChosen ? 1 : 0,
+            IsVisible = false,
+            Opacity = 0,
             RowDefinitions =
             {
                 new RowDefinition { Height = GridLength.Auto },
@@ -181,7 +178,7 @@ public sealed class SplashPage : ContentPage
     {
         base.OnAppearing();
         if (_languageChosen)
-            _ = ShowWelcomeAndContinueAsync(animate: false);
+            _ = StartLogoThenWelcomeAsync();
         else
             _ = PulseLogoAsync();
     }
@@ -217,27 +214,23 @@ public sealed class SplashPage : ContentPage
         _languageSettings.SourceLanguageCode = languageCode;
         _languagePanel.IsVisible = false;
         _characters.Source = _splashImageProvider.GetSplashImageAsset(languageCode);
-        await ShowWelcomeAndContinueAsync(animate: true);
+        await StartLogoThenWelcomeAsync();
     }
 
-    private async Task ShowWelcomeAndContinueAsync(bool animate)
+    private async Task StartLogoThenWelcomeAsync()
     {
-        if (_welcomeStarted) return;
-        _welcomeStarted = true;
+        if (_startupSequenceStarted) return;
+        _startupSequenceStarted = true;
+
+        await Task.Delay(900);
+        await _brandBadge.ScaleTo(1.06, 350, Easing.CubicOut);
+        await _brandBadge.ScaleTo(1, 350, Easing.CubicInOut);
 
         _welcomePanel.IsVisible = true;
-        if (animate)
-        {
-            _welcomePanel.Opacity = 0;
-            await _welcomePanel.FadeTo(1, 450, Easing.CubicOut);
-        }
-        else
-        {
-            _welcomePanel.Opacity = 1;
-        }
+        await _welcomePanel.FadeTo(1, 450, Easing.CubicOut);
 
         _progress.Progress = 0;
-        await _progress.ProgressTo(1, 1900, Easing.CubicInOut);
+        await _progress.ProgressTo(1, 3200, Easing.CubicInOut);
         await Task.Delay(250);
 
         if (_navigationStarted) return;
