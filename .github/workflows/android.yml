@@ -42,7 +42,7 @@ jobs:
           test -n "$ANDROID_KEYSTORE_BASE64" || { echo "Le secret ANDROID_KEYSTORE_BASE64 est absent."; exit 1; }
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/zrlingotrip-upload-key.jks"
 
-      - name: Build signed development APK
+      - name: Build signed development APK and Play Store AAB
         timeout-minutes: 30
         shell: bash
         env:
@@ -57,7 +57,6 @@ jobs:
             --no-restore \
             -v:normal \
             "-bl:$RUNNER_TEMP/android-publish.binlog" \
-            -p:AndroidPackageFormats=apk \
             -p:AndroidKeyStore=true \
             "-p:AndroidSigningKeyStore=$RUNNER_TEMP/zrlingotrip-upload-key.jks" \
             "-p:AndroidSigningStorePass=$STORE_PASSWORD" \
@@ -85,3 +84,11 @@ jobs:
           path: ZaydRazanChallenge/bin/Release/net10.0-android36.0/publish/*-Signed.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Upload signed Play Store AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZR-LingoTrip-Play-Store-AAB
+          path: ZaydRazanChallenge/bin/Release/net10.0-android36.0/publish/*-Signed.aab
+          if-no-files-found: error
+          retention-days: 90
