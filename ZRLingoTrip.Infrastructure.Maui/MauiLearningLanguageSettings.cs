@@ -7,6 +7,8 @@ public sealed class MauiLearningLanguageSettings : ILearningLanguageSettings
 {
     internal const string PreferenceKey = "source_language_code";
 
+    public bool HasSelectedSourceLanguage => Preferences.Default.ContainsKey(PreferenceKey);
+
     public string SourceLanguageCode
     {
         get => Preferences.Default.Get(PreferenceKey, "nl") == "en" ? "en" : "nl";
