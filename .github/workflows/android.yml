@@ -10,6 +10,7 @@ on:
 jobs:
   build-android:
     runs-on: windows-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -38,21 +39,42 @@ jobs:
 
       - name: Build signed development APK
         shell: pwsh
+        timeout-minutes: 45
         env:
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          $buildLog = "$env:RUNNER_TEMP\android-publish.log"
+          $binaryLog = "$env:RUNNER_TEMP\android-publish.binlog"
           dotnet publish ZaydRazanChallenge/ZaydRazanChallenge.csproj `
             -c Release `
             -f net10.0-android36.0 `
             --no-restore `
             -v:diag `
+            "-bl:$binaryLog" `
             -p:AndroidKeyStore=true `
             -p:AndroidSigningKeyStore="$env:RUNNER_TEMP\zrlingotrip-upload-key.jks" `
             -p:AndroidSigningStorePass="$env:STORE_PASSWORD" `
             -p:AndroidSigningKeyAlias="$env:KEY_ALIAS" `
-            -p:AndroidSigningKeyPass="$env:KEY_PASSWORD"
+            -p:AndroidSigningKeyPass="$env:KEY_PASSWORD" *> $buildLog
+          $buildExitCode = $LASTEXITCODE
+          if (Test-Path $buildLog) {
+            Get-Content $buildLog -Tail 200
+          }
+          if ($buildExitCode -ne 0) {
+            Write-Error "dotnet publish failed with exit code $buildExitCode. Full diagnostics are uploaded separately."
+            exit $buildExitCode
+          }
+
+      - name: Upload Android build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZR-LingoTrip-Build-Diagnostics
+          path: ${{ runner.temp }}/android-publish.*
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload signed development APK
         uses: actions/upload-artifact@v4
