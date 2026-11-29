@@ -7,6 +7,6 @@ public sealed class MauiSplashImageProvider : ISplashImageProvider
 {
     public string GetSplashImageAsset(string sourceLanguageCode) =>
         string.Equals(sourceLanguageCode, "en", StringComparison.OrdinalIgnoreCase)
-            ? "splash_en.png"
-            : "splash_nl.png";
+            ? "splash_en.jpg"
+            : "splash_nl.jpg";
 }

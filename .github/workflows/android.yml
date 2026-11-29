@@ -9,14 +9,24 @@ on:
 
 jobs:
   build-android:
-    runs-on: windows-latest
-    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
 
       - name: Install MAUI Android workload
         run: dotnet workload install maui-android
@@ -25,50 +35,42 @@ jobs:
         run: dotnet restore ZaydRazanChallenge/ZaydRazanChallenge.csproj
 
       - name: Prepare Android upload key
-        shell: pwsh
+        shell: bash
         env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
-          if ([string]::IsNullOrWhiteSpace($env:KEYSTORE_BASE64)) {
-            throw "Le secret ANDROID_KEYSTORE_BASE64 est absent."
-          }
-          [IO.File]::WriteAllBytes(
-            "$env:RUNNER_TEMP\zrlingotrip-upload-key.jks",
-            [Convert]::FromBase64String($env:KEYSTORE_BASE64)
-          )
+          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "Le secret ANDROID_KEYSTORE_BASE64 est absent."; exit 1; }
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/zrlingotrip-upload-key.jks"
 
       - name: Build signed development APK
-        shell: pwsh
-        timeout-minutes: 45
+        timeout-minutes: 30
+        shell: bash
         env:
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          $buildLog = "$env:RUNNER_TEMP\android-publish.log"
-          $binaryLog = "$env:RUNNER_TEMP\android-publish.binlog"
-          dotnet publish ZaydRazanChallenge/ZaydRazanChallenge.csproj `
-            -c Release `
-            -f net10.0-android36.0 `
-            --no-restore `
-            -v:diag `
-            "-bl:$binaryLog" `
-            -p:AndroidKeyStore=true `
-            -p:AndroidSigningKeyStore="$env:RUNNER_TEMP\zrlingotrip-upload-key.jks" `
-            -p:AndroidSigningStorePass="$env:STORE_PASSWORD" `
-            -p:AndroidSigningKeyAlias="$env:KEY_ALIAS" `
-            -p:AndroidSigningKeyPass="$env:KEY_PASSWORD" *> $buildLog
-          $buildExitCode = $LASTEXITCODE
-          if (Test-Path $buildLog) {
-            Get-Content $buildLog -Tail 200
-          }
-          if ($buildExitCode -ne 0) {
-            Write-Error "dotnet publish failed with exit code $buildExitCode. Full diagnostics are uploaded separately."
-            exit $buildExitCode
-          }
+          set -o pipefail
+          dotnet publish ZaydRazanChallenge/ZaydRazanChallenge.csproj \
+            -c Release \
+            -f net10.0-android36.0 \
+            --no-restore \
+            -v:normal \
+            "-bl:$RUNNER_TEMP/android-publish.binlog" \
+            -p:AndroidPackageFormats=apk \
+            -p:AndroidKeyStore=true \
+            "-p:AndroidSigningKeyStore=$RUNNER_TEMP/zrlingotrip-upload-key.jks" \
+            "-p:AndroidSigningStorePass=$STORE_PASSWORD" \
+            "-p:AndroidSigningKeyAlias=$KEY_ALIAS" \
+            "-p:AndroidSigningKeyPass=$KEY_PASSWORD" 2>&1 | tee "$RUNNER_TEMP/android-publish.log"
+          build_exit_code=${PIPESTATUS[0]}
+          if [ "$build_exit_code" -ne 0 ]; then
+            echo "dotnet publish failed with exit code $build_exit_code"
+            exit "$build_exit_code"
+          fi
 
       - name: Upload Android build diagnostics
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: ZR-LingoTrip-Build-Diagnostics
@@ -83,11 +85,3 @@ jobs:
           path: ZaydRazanChallenge/bin/Release/net10.0-android36.0/publish/*-Signed.apk
           if-no-files-found: error
           retention-days: 30
-
-      - name: Upload signed Play Store AAB
-        uses: actions/upload-artifact@v4
-        with:
-          name: ZR-LingoTrip-Play-Store-AAB
-          path: ZaydRazanChallenge/bin/Release/net10.0-android36.0/publish/*-Signed.aab
-          if-no-files-found: error
-          retention-days: 90
