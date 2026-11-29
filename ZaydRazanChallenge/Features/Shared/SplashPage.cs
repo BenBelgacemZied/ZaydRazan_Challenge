@@ -137,7 +137,9 @@ public sealed class SplashPage : ContentPage
 
         _characters = new Image
         {
-            Source = "splash.jpg",
+            Source = _languageChosen
+                ? _splashImageProvider.GetSplashImageAsset(_languageSettings.SourceLanguageCode)
+                : "splash.jpg",
             Aspect = Aspect.AspectFill,
             HorizontalOptions = LayoutOptions.Fill,
             VerticalOptions = LayoutOptions.Fill
