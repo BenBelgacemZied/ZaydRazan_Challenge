@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using ZRLingoTrip.Application;
+using ZRLingoTrip.Infrastructure.Maui;
 
 namespace ZaydRazanChallenge;
 
@@ -10,7 +11,10 @@ public static class MauiProgram
     {
         var builder = MauiApp.CreateBuilder();
         builder.UseMauiApp<App>();
+        builder.ConfigureFonts(fonts => fonts.AddFont("Baloo2.ttf", "Baloo2"));
 
+        builder.Services.AddSingleton<ILearningLanguageSettings, MauiLearningLanguageSettings>();
+        builder.Services.AddSingleton<ISplashImageProvider, MauiSplashImageProvider>();
         builder.Services.AddSingleton<IDestinationContent, ParisDestinationContent>();
         builder.Services.AddSingleton<IPuzzleCatalog, PuzzleCatalog>();
         builder.Services.AddSingleton<IVocabularyCatalog, VocabularyCatalog>();
