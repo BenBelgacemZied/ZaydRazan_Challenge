@@ -6,13 +6,19 @@ public sealed class SplashPage : ContentPage
     private readonly ILearningLanguageSettings _languageSettings;
     private readonly Border _brandBadge;
     private readonly VerticalStackLayout _languagePanel;
+    private readonly Grid _welcomePanel;
+    private readonly Image _characters;
+    private readonly ISplashImageProvider _splashImageProvider;
+    private readonly ProgressBar _progress;
     private bool _languageChosen;
+    private bool _welcomeStarted;
     private bool _navigationStarted;
 
-    public SplashPage(IGamePageFactory pages, ILearningLanguageSettings languageSettings)
+    public SplashPage(IGamePageFactory pages, ILearningLanguageSettings languageSettings, ISplashImageProvider splashImageProvider)
     {
         _pages = pages;
         _languageSettings = languageSettings;
+        _splashImageProvider = splashImageProvider;
         _languageChosen = languageSettings.HasSelectedSourceLanguage;
         NavigationPage.SetHasNavigationBar(this, false);
         BackgroundColor = Color.FromArgb("#102A43");
@@ -54,6 +60,16 @@ public sealed class SplashPage : ContentPage
             Children = { _brandBadge, brandName }
         };
 
+        var brandSubtitle = new Label
+        {
+            Text = "🌍  Frans leren op reis  ·  Learn French as you travel",
+            FontSize = 16,
+            FontAttributes = FontAttributes.Bold,
+            TextColor = Color.FromArgb("#C5E7F5"),
+            HorizontalTextAlignment = TextAlignment.Center,
+            Margin = new Thickness(0, 3, 0, 10)
+        };
+
         var languageTitle = new Label
         {
             Text = "Kies je taal  ·  Choose your language",
@@ -78,25 +94,96 @@ public sealed class SplashPage : ContentPage
             Children = { languageTitle, dutchButton, englishButton }
         };
 
-        var brandContent = new VerticalStackLayout
+        var languageContent = new VerticalStackLayout
         {
-            Spacing = 28,
-            Padding = new Thickness(28),
-            HorizontalOptions = LayoutOptions.Center,
+            Spacing = 12,
+            Padding = new Thickness(26, 32),
+            HorizontalOptions = LayoutOptions.Fill,
             VerticalOptions = LayoutOptions.Center,
-            Children = { brandRow, _languagePanel }
+            Children = { brandRow, brandSubtitle, _languagePanel }
         };
 
-        Content = new Grid
+        var languageScreen = new Grid
         {
-            Children = { brandContent }
+            IsVisible = !_languageChosen,
+            Children =
+            {
+                new BoxView
+                {
+                    Color = Color.FromArgb("#173B59"),
+                    WidthRequest = 260,
+                    HeightRequest = 260,
+                    CornerRadius = 130,
+                    HorizontalOptions = LayoutOptions.End,
+                    VerticalOptions = LayoutOptions.Start,
+                    TranslationX = 110,
+                    TranslationY = -120,
+                    Opacity = .55
+                },
+                new BoxView
+                {
+                    Color = Color.FromArgb("#0B7180"),
+                    WidthRequest = 220,
+                    HeightRequest = 220,
+                    CornerRadius = 110,
+                    HorizontalOptions = LayoutOptions.Start,
+                    VerticalOptions = LayoutOptions.End,
+                    TranslationX = -100,
+                    TranslationY = 100,
+                    Opacity = .35
+                },
+                languageContent
+            }
         };
+
+        _characters = new Image
+        {
+            Source = _languageChosen
+                ? _splashImageProvider.GetSplashImageAsset(_languageSettings.SourceLanguageCode)
+                : "splash.jpg",
+            Aspect = Aspect.AspectFill,
+            HorizontalOptions = LayoutOptions.Fill,
+            VerticalOptions = LayoutOptions.Fill
+        };
+
+        _progress = new ProgressBar
+        {
+            Progress = 0,
+            ProgressColor = Color.FromArgb("#FBBF24"),
+            BackgroundColor = Color.FromArgb("#38556B"),
+            HeightRequest = 12,
+            Margin = new Thickness(30, 0, 30, 14)
+        };
+
+        _welcomePanel = new Grid
+        {
+            IsVisible = _languageChosen,
+            Opacity = _languageChosen ? 1 : 0,
+            RowDefinitions =
+            {
+                new RowDefinition { Height = GridLength.Auto },
+                new RowDefinition { Height = GridLength.Star },
+                new RowDefinition { Height = GridLength.Auto }
+            },
+            Padding = 0,
+            Children = { _characters, _progress }
+        };
+        Grid.SetRowSpan(_characters, 3);
+        Grid.SetRow(_progress, 2);
+
+        var root = new Grid();
+        root.Children.Add(languageScreen);
+        root.Children.Add(_welcomePanel);
+        Content = root;
     }
 
     protected override void OnAppearing()
     {
         base.OnAppearing();
-        _ = RunStartupAsync();
+        if (_languageChosen)
+            _ = ShowWelcomeAndContinueAsync(animate: false);
+        else
+            _ = PulseLogoAsync();
     }
 
     private static Button CreateLanguageButton(string text, string color) => new()
@@ -112,22 +199,14 @@ public sealed class SplashPage : ContentPage
         HorizontalOptions = LayoutOptions.Fill
     };
 
-    private async Task RunStartupAsync()
+    private async Task PulseLogoAsync()
     {
-        if (_navigationStarted)
-            return;
-
-        if (!_languageChosen)
+        while (!_languageChosen)
         {
-            while (!_languageChosen)
-            {
-                await _brandBadge.ScaleTo(1.06, 650, Easing.CubicOut);
-                if (_languageChosen) break;
-                await _brandBadge.ScaleTo(1, 650, Easing.CubicIn);
-            }
+            await _brandBadge.ScaleTo(1.06, 650, Easing.CubicOut);
+            if (_languageChosen) break;
+            await _brandBadge.ScaleTo(1, 650, Easing.CubicIn);
         }
-
-        await ShowLogoAndOpenHomeAsync();
     }
 
     private async Task ChooseLanguageAsync(string languageCode)
@@ -137,17 +216,32 @@ public sealed class SplashPage : ContentPage
         _languageChosen = true;
         _languageSettings.SourceLanguageCode = languageCode;
         _languagePanel.IsVisible = false;
-        await ShowLogoAndOpenHomeAsync();
+        _characters.Source = _splashImageProvider.GetSplashImageAsset(languageCode);
+        await ShowWelcomeAndContinueAsync(animate: true);
     }
 
-    private async Task ShowLogoAndOpenHomeAsync()
+    private async Task ShowWelcomeAndContinueAsync(bool animate)
     {
+        if (_welcomeStarted) return;
+        _welcomeStarted = true;
+
+        _welcomePanel.IsVisible = true;
+        if (animate)
+        {
+            _welcomePanel.Opacity = 0;
+            await _welcomePanel.FadeTo(1, 450, Easing.CubicOut);
+        }
+        else
+        {
+            _welcomePanel.Opacity = 1;
+        }
+
+        _progress.Progress = 0;
+        await _progress.ProgressTo(1, 1900, Easing.CubicInOut);
+        await Task.Delay(250);
+
         if (_navigationStarted) return;
         _navigationStarted = true;
-
-        await _brandBadge.ScaleTo(1.08, 450, Easing.CubicOut);
-        await _brandBadge.ScaleTo(1, 450, Easing.CubicInOut);
-        await Task.Delay(350);
 
         if (Application.Current?.Windows.FirstOrDefault() is Window window)
         {
